@@ -65,6 +65,7 @@ test('tasks can be added, undone and deleted, and it all survives a reload', asy
   page.on('dialog', (d) => d.accept())
   await page.getByRole('link', { name: /Return the breast pump/ }).click()
   await page.getByRole('button', { name: 'Delete task' }).click()
+  await expect(page.getByRole('heading', { name: 'Day 1' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Day 1' })).toBeVisible()
   await expect(page.getByText('Return the breast pump')).toHaveCount(0)
