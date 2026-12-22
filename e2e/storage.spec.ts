@@ -36,6 +36,7 @@ test('storage that stops answering is explained, and works again once it recover
   const waiting = await context.newPage()
   await waiting.goto('/')
   await expect(waiting.getByRole('heading', { name: "First Light can't open its storage" })).toBeVisible({ timeout: 7000 })
+  await expect(waiting.getByText(/^Details: (open|read): Error: Storage is not answering \(Chrome\/\d+, tab\)$/)).toBeVisible()
 
   await other.close()
   await expect(waiting.getByRole('heading', { name: 'When was your baby born?' })).toBeVisible({ timeout: 7000 })

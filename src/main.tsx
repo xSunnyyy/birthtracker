@@ -29,11 +29,13 @@ const start = (): Promise<void> =>
       // Entrance motion belongs to the first open only, not to every tab change.
       setTimeout(() => document.documentElement.classList.add('settled'), 800)
     },
-    () => {
+    (e: Error) => {
       if (!waiting) root.render(
         <main className="page">
           <h1>First Light can't open its storage</h1>
-          <p>It will keep trying. If this stays here, close First Light fully and open it again. If that doesn't help, turn off private browsing or free up space on this device.</p>
+          <p>It will keep trying. Close every other First Light tab and window, including the installed app. If this stays here, close your browser fully and open First Light again.</p>
+          <p>If that doesn't help, turn off private browsing or free up space on this device. Don't clear this site's data or delete the app, because that erases what you entered.</p>
+          <p>Details: {e.message} ({navigator.userAgent.match(/(SamsungBrowser|Firefox|EdgA|Chrome|Version)\/\d+/)?.[0]}, {matchMedia('(display-mode: standalone)').matches ? 'installed' : 'tab'})</p>
         </main>,
       )
       return new Promise((r) => setTimeout(r, 1000)).then(start)

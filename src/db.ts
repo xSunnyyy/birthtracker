@@ -88,10 +88,13 @@ const otherTabs = typeof BroadcastChannel === 'undefined' ? undefined : new Broa
 if (otherTabs) otherTabs.onmessage = () => void load().catch(() => {})
 
 export async function load() {
+  let step = 'open'
   const [rows, photoKeys] = await dependably(async () => {
+    step = 'open'
     const d = await db
+    step = 'read'
     return Promise.all([d.getAll('items'), d.getAllKeys('photos')])
-  })
+  }).catch((e) => { throw new Error(`${step}: ${e?.name}: ${e?.message}`) })
   state = { items: new Map(rows.map((r) => [r.id, r.value])), photoKeys }
   listeners.forEach((l) => l())
 }
