@@ -3,6 +3,7 @@ import { Icon, NOT_SAVED, WARNING } from './App'
 import { save, useItems } from './db'
 import { InstallCard } from './InstallCard'
 import { forCalendar, toIcs } from './ics'
+import { BackupCard } from './Settings'
 import { arcDots, daysBetween, deadline, groupTasks, localDay, type Task } from './tasks'
 import { buildTasks } from './todos'
 
@@ -81,6 +82,7 @@ export function Todo() {
           )
         })}
         {!active.length && <p className="all-done">Nothing left to do right now.</p>}
+        <BackupCard />
         <div className="list-actions">
           <a className="button quiet" href="#todo/new">Add task</a>
           {forCalendar(tasks).length > 0 && <button className="button text" onClick={() => download(toIcs(tasks))}>Add deadlines to my calendar</button>}

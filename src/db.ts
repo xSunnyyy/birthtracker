@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 export type Value = Record<string, string>
 /** What a parent changed about a task. Anything missing still follows the birth date. */
 export type TaskEdit = { done?: boolean; title?: string; note?: string; due?: string | null; deleted?: boolean; custom?: boolean }
+export type Question = { text: string; createdAt: number; answer?: string; by?: string; at?: string; deleted?: boolean }
 export type ChildId = `child-${1 | 2 | 3 | 4}`
 
 /**
@@ -16,6 +17,7 @@ export interface Items {
   [child: `child-${number}`]: { name: string }
   [entry: `child-${number}/${string}`]: Value | null
   [task: `task/${string}`]: TaskEdit
+  [question: `question/${string}`]: Question
 }
 type Id = keyof Items & string
 export type Row = { id: string; value: unknown; updatedAt: number }
@@ -112,6 +114,30 @@ export async function deleteChild(child: ChildId) {
   await tx.done
   await changed()
 }
+
+const STORES = ['items', 'history', 'photos'] as const
+export type Stored = { items: Row[]; history: (Row & { key: string })[]; photos: Photo[] }
+
+export async function readEverything(): Promise<Stored> {
+  const tx = (await db).transaction(STORES)
+  const [items, history, photos] = await Promise.all([tx.objectStore('items').getAll(), tx.objectStore('history').getAll(), tx.objectStore('photos').getAll()])
+  return { items, history, photos }
+}
+
+/** One transaction: if any part fails, what was here before is still here. */
+export async function replaceEverything(next: Stored) {
+  const tx = (await db).transaction(STORES, 'readwrite', { durability: 'strict' })
+  await Promise.all([
+    ...STORES.map((s) => tx.objectStore(s).clear()),
+    ...next.items.map((r) => tx.objectStore('items').put(r)),
+    ...next.history.map((r) => tx.objectStore('history').put(r)),
+    ...next.photos.map((p) => tx.objectStore('photos').put(p)),
+    tx.done,
+  ])
+  await changed()
+  if (next.items.length) keep()
+}
+export const deleteEverything = () => replaceEverything({ items: [], history: [], photos: [] })
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
 

@@ -57,6 +57,7 @@ export function Record({ child }: { child: ChildId }) {
             })}
           </div>
           {next && <a className="button primary" href={`#record/${child}/${next.id}`}>Next: {next.label}</a>}
+          {saved && <a className="button quiet summary-link" href={`#summary/${child}`}>Pediatrician summary</a>}
           {saved && <p className="saved">Saved on this device</p>}
         </div>
         <div className="groups">

@@ -1,5 +1,5 @@
 import { Icon, WARNING } from './App'
-import { PEOPLE, type Sign } from './whenToCall.content'
+import { CHECKED, PEOPLE, type Sign } from './whenToCall.content'
 
 export function WhenToCall() {
   return (
@@ -25,6 +25,7 @@ export function WhenToCall() {
           </section>
         ))}
       </div>
+      <p className="sources">Based on guidance from the AAP, CDC and AWHONN, checked {new Date(`${CHECKED}T12:00`).toLocaleDateString('en-US', { dateStyle: 'long' })}.</p>
     </>
   )
 }

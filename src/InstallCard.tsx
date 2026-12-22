@@ -16,7 +16,7 @@ export function InstallCard({ empty, plain }: { empty: boolean; plain?: boolean 
       <p>
         {!ios ? 'It opens from your home screen and works with no signal.'
           : empty ? 'The installed app may start empty, so add it before you enter anything.'
-          : "The installed app may start empty. What you've entered here might not move across."}
+          : "The installed app may start empty. To bring your entries across, save a backup here, then restore it there. Both are in Settings."}
       </p>
       {ios && (
         <ol>

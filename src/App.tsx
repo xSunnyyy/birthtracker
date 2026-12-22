@@ -1,10 +1,12 @@
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useReducer, useRef, useSyncExternalStore } from 'react'
 import { useItems } from './db'
 import { Entry, Paper } from './Entry'
-import { InstallCard } from './InstallCard'
 import { ITEMS, PAPERS } from './items'
 import { usePwa } from './pwa'
+import { Answer, Questions } from './Questions'
 import { Record } from './Record'
+import { Settings } from './Settings'
+import { Summary } from './Summary'
 import { TaskEditor } from './TaskEditor'
 import { Todo } from './Todo'
 import { buildTasks } from './todos'
@@ -41,7 +43,7 @@ export const goHome = (fallback: string) => leaveTo(lastPage ?? fallback)
 export function App() {
   const route = useRoute()
   const { update } = usePwa()
-  const { empty, children, items } = useItems()
+  const { children, items } = useItems()
   const settings = useRef<HTMLDialogElement>(null)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
 
@@ -66,6 +68,9 @@ export function App() {
     const task = buildTasks(items, children).tasks.find((t) => t.id === path.join('/'))
     if (task || childId === 'new') return <><Sky /><TaskEditor key={route} task={task} /></>
   }
+  if (section === 'questions' && items.has(`question/${childId}`))
+    return <><Sky /><Answer key={route} id={childId} /></>
+  if (section === 'summary') return <Summary child={child} />
 
   lastPage = route
   const tab = TABS.find((t) => t.id === section)?.id ?? 'todo'
@@ -78,7 +83,7 @@ export function App() {
         </button>
         {tab === 'todo' && <Todo />}
         {tab === 'record' && <Record child={child} />}
-        {tab === 'questions' && <><h1>Questions</h1><p>This tab is built in phase 4.</p></>}
+        {tab === 'questions' && <Questions />}
         {tab === 'call' && <WhenToCall />}
       </main>
       <div className="dock">
@@ -100,14 +105,7 @@ export function App() {
         </nav>
       </div>
       <dialog ref={settings} className="sheet" aria-labelledby="settings-title">
-        <h2 id="settings-title">Settings</h2>
-        <ThemePicker />
-        <InstallCard empty={empty} plain />
-        <h3>Your privacy</h3>
-        <p>Everything you enter stays on this device. Nothing is uploaded, and there are no ads or tracking. If you delete the app or clear this browser's data, it is gone.</p>
-        <form method="dialog">
-          <button className="button quiet">Close</button>
-        </form>
+        <Settings />
       </dialog>
     </>
   )
@@ -129,29 +127,3 @@ export const TopBar = ({ onClose, name }: { onClose: () => void; name?: string }
 
 export const WARNING = 'M12 4l9 16H3zM12 10v4M12 17v.5'
 export const NOT_SAVED = "That didn't save. Free up space on this device, then try again."
-
-function ThemePicker() {
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('theme') ?? 'system' } catch { return 'system' }
-  })
-  return (
-    <fieldset className="segments">
-      <legend>Appearance</legend>
-      {['system', 'light', 'dark'].map((t) => (
-        <label key={t}>
-          <input
-            type="radio"
-            name="theme"
-            checked={theme === t}
-            onChange={() => {
-              setTheme(t)
-              try { localStorage.setItem('theme', t) } catch { /* storage blocked: stays on system */ }
-              window.applyTheme()
-            }}
-          />
-          <span>{t[0].toUpperCase() + t.slice(1)}</span>
-        </label>
-      ))}
-    </fieldset>
-  )
-}

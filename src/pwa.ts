@@ -8,7 +8,7 @@ let version = 0
 const changed = () => (version++, listeners.forEach((l) => l()))
 
 const standalone = matchMedia('(display-mode: standalone)')
-const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+export const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault()

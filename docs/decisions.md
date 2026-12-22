@@ -28,3 +28,7 @@ Choices made on top of the original build brief.
 - Deleting a linked to-do hides it until the result changes to a different follow-up.
 - Calendar downloads are all-day events with no alarms. The parent's calendar app decides on alerts.
 - "We're still at the hospital" undoes "We're home".
+- Settings has no phone numbers, because nothing in the app dials them.
+- A backup is one JSON file with everything in it, photos and earlier values included. Every value is checked before a restore, and a restore either fully works or changes nothing.
+- On iPhone a backup goes through the share sheet, because installed apps there have no downloads list.
+- The summary includes notes but not photos. It lists what isn't recorded, so gaps are visible.
