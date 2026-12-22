@@ -6,6 +6,12 @@ export type Task = {
   /** Calendar day, 'leaving' for before-discharge tasks, or undefined when there is no date yet. */
   due?: string
   done?: boolean
+  /** Set on the tasks that are about the mother, which don't repeat for each child. */
+  mom?: boolean
+  /** The child's name, when there is more than one. */
+  who?: string
+  /** For a linked follow-up: the screen where entering the result completes it. */
+  result?: string
 }
 export type GroupName = 'Overdue' | 'Before you leave' | 'This week' | 'Later' | 'Done'
 
@@ -37,8 +43,8 @@ export function seedTasks(birth?: string): Task[] {
       due: day(5),
     },
     { id: 'insurance', title: 'Add baby to insurance', note: "Check your plan's deadline", due: day(30) },
-    { id: 'mom-3-weeks', title: "Mom's first postpartum check-in", due: day(21) },
-    { id: 'mom-12-weeks', title: "Mom's full postpartum visit", due: day(84) },
+    { id: 'mom-3-weeks', title: "Mom's first postpartum check-in", due: day(21), mom: true },
+    { id: 'mom-12-weeks', title: "Mom's full postpartum visit", due: day(84), mom: true },
   ]
 }
 

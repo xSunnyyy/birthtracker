@@ -9,7 +9,7 @@ Choices made on top of the original build brief.
 - First pediatrician visit: the window is days 3 to 5, and it is overdue after day 5.
 - Birth record has a third group, "Not added yet". "Needs follow-up" is only for repeat, waiting, or not-yet results.
 - Linked follow-ups get "No date set" and appear in This week. The app never invents a medical deadline.
-- Checking off a linked follow-up asks for the result. If skipped, the item stays in "Needs follow-up".
+- Checking off a linked follow-up opens its result screen. Only a passed or normal result completes it. If skipped, both the to-do and the item stay open.
 - Restore replaces everything after a confirmation, and offers an export first. Backups include photos and are not encrypted.
 - Deleting an account leaves the family's data for the other parent. It is deleted when the last member leaves.
 - When to call has no call buttons, only the reasons to call.
@@ -23,3 +23,8 @@ Choices made on top of the original build brief.
 - "Clear this answer" takes back a mistaken entry. The old value stays in history.
 - Removing a child deletes their record, history and photos for good, after a confirmation. The first child can't be removed.
 - Photos are shrunk to 2000px on the long side, which also removes their location data.
+- To-dos are built from the birth record each time (`src/todos.ts`). Only a parent's own edits are stored.
+- Until a twin's birth date is entered, their deadlines use their sibling's.
+- Deleting a linked to-do hides it until the result changes to a different follow-up.
+- Calendar downloads are all-day events with no alarms. The parent's calendar app decides on alerts.
+- "We're still at the hospital" undoes "We're home".

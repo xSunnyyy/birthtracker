@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Icon, leaveTo, NOT_SAVED, WARNING } from './App'
+import { goHome, Icon, leaveTo, NOT_SAVED, TopBar, WARNING } from './App'
 import { historyOf, save, useItems, type ChildId, type Row, type Value } from './db'
 import { Note, Photos } from './Extras'
-import { checkItem, fieldsOf, ITEMS, PAPERS, showTime, showValue, timeLabel, trim, type Item, type NumberItem, type PickItem } from './items'
+import { checkItem, fieldsOf, ITEMS, PAPERS, settle, showTime, showValue, timeLabel, trim, type Item, type NumberItem, type PickItem } from './items'
 import { localMinute } from './tasks'
 
 type Change = (part: Value) => void
@@ -29,9 +29,9 @@ export function Entry({ child, item }: { child: ChildId; item: Item }) {
 
   const next = () => {
     const after = ITEMS.slice(ITEMS.indexOf(item) + 1).find((i) => !get(`${child}/${i.id}`))
-    leaveTo(after ? `record/${child}/${after.id}` : `record/${child}`)
+    after ? leaveTo(`record/${child}/${after.id}`) : back()
   }
-  const back = () => leaveTo(`record/${child}`)
+  const back = () => goHome(`record/${child}`)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (error) {
@@ -40,7 +40,7 @@ export function Entry({ child, item }: { child: ChildId; item: Item }) {
       return
     }
     try {
-      await save(id, trim(item, v))
+      await save(id, settle(trim(item, v), saved))
       editing ? back() : next()
     } catch {
       setFailed(true)
@@ -81,13 +81,6 @@ function startingUnit(item: Item, used: (string | undefined)[]): Value {
   const metric = used.some((u) => u === 'kg' || u === 'cm')
   return { unit: item.units[metric ? 1 : 0].key! }
 }
-
-const TopBar = ({ onClose, name }: { onClose: () => void; name?: string }) => (
-  <div className="top-bar">
-    <button className="icon-button" aria-label="Close" onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" /></button>
-    {name && <p>{name}</p>}
-  </div>
-)
 
 function NumberInput({ item, v, change, invalid }: { item: NumberItem; v: Value; change: Change; invalid: boolean }) {
   return (
@@ -178,7 +171,7 @@ function Earlier({ item, id, current, onRemoved }: { item: Item; id: `${ChildId}
 
 export function Paper({ child, paper }: { child: ChildId; paper: (typeof PAPERS)[number] }) {
   const { children } = useItems()
-  const back = () => leaveTo(`record/${child}`)
+  const back = () => goHome(`record/${child}`)
   return (
     <main className="entry">
       <TopBar onClose={back} name={children.length > 1 ? children.find((c) => c.id === child)?.name : undefined} />

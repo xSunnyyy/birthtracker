@@ -28,9 +28,8 @@ test('works offline after the first load, and nothing entered is lost', async ({
   await page.getByRole('button', { name: 'Save and next' }).click()
   await expect(page.getByRole('heading', { name: 'Length' })).toBeVisible()
   await page.getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByText('Saved on this device')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Day 0' })).toBeVisible() // back where it was opened
 
-  await page.getByRole('link', { name: 'To do' }).click()
   await page.getByRole('button', { name: 'Social Security form, done' }).click()
   await expect(page.getByRole('button', { name: 'Social Security form, done' })).toBeFocused()
 

@@ -144,3 +144,12 @@ export function statusOf(item: Item, v: Value | null | undefined): 'missing' | '
   if (!v) return 'missing'
   return item.type === 'pick' && optionOf(item, v)?.followUp ? 'follow-up' : 'complete'
 }
+
+/** The two results that create a to-do. */
+export const linked = (choice?: string) => choice === 'repeat' || choice === 'waiting'
+
+/** Remembers which follow-up a passed result settled, in the same save, so its to-do shows as done. */
+export function settle(value: Value, old: Value | null | undefined): Value {
+  const followed = old && (linked(old.choice) ? old.choice : old.followed)
+  return value.choice === 'passed' && followed ? { ...value, followed } : value
+}

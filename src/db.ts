@@ -3,6 +3,8 @@ import { useSyncExternalStore } from 'react'
 
 /** What was typed on one screen, exactly as typed. For example { unit: 'lb', lb: '7', oz: '6' }. */
 export type Value = Record<string, string>
+/** What a parent changed about a task. Anything missing still follows the birth date. */
+export type TaskEdit = { done?: boolean; title?: string; note?: string; due?: string | null; deleted?: boolean; custom?: boolean }
 export type ChildId = `child-${1 | 2 | 3 | 4}`
 
 /**
@@ -13,7 +15,7 @@ export interface Items {
   home: boolean
   [child: `child-${number}`]: { name: string }
   [entry: `child-${number}/${string}`]: Value | null
-  [task: `task/${string}`]: { done: boolean }
+  [task: `task/${string}`]: TaskEdit
 }
 type Id = keyof Items & string
 export type Row = { id: string; value: unknown; updatedAt: number }
@@ -102,7 +104,7 @@ export async function deletePhoto(key: string) {
 export async function deleteChild(child: ChildId) {
   const tx = (await db).transaction(['items', 'history', 'photos'], 'readwrite', { durability: 'strict' })
   const history = tx.objectStore('history')
-  for (const range of [IDBKeyRange.only(child), inside(child)]) {
+  for (const range of [IDBKeyRange.only(child), inside(child), inside(`task/${child}`)]) {
     tx.objectStore('items').delete(range)
     for (const key of await history.index('item').getAllKeys(range)) history.delete(key)
   }
@@ -118,6 +120,7 @@ export function useItems() {
   const get = <K extends Id>(id: K) => items.get(id) as Items[K] | undefined
   return {
     get,
+    items: items as ReadonlyMap<string, unknown>,
     empty: items.size === 0 && photoKeys.length === 0,
     photosOf: (owner: string) => photoKeys.filter((k) => k.startsWith(`${owner}/`)),
     /** The first child always exists. Up to three more can be added. */

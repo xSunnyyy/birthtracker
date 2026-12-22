@@ -5,7 +5,9 @@ import { InstallCard } from './InstallCard'
 import { ITEMS, PAPERS } from './items'
 import { usePwa } from './pwa'
 import { Record } from './Record'
+import { TaskEditor } from './TaskEditor'
 import { Todo } from './Todo'
+import { buildTasks } from './todos'
 import { WhenToCall } from './WhenToCall'
 
 declare global {
@@ -31,10 +33,15 @@ const useRoute = () =>
 /** Leaves an entry screen without keeping it in the back history. */
 export const leaveTo = (route: string) => location.replace(`#${route}`)
 
+
+let lastPage: string | undefined
+/** Closes an entry screen onto the page it was opened from. */
+export const goHome = (fallback: string) => leaveTo(lastPage ?? fallback)
+
 export function App() {
   const route = useRoute()
   const { update } = usePwa()
-  const { empty, children } = useItems()
+  const { empty, children, items } = useItems()
   const settings = useRef<HTMLDialogElement>(null)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
 
@@ -47,13 +54,20 @@ export function App() {
   useEffect(() => { scrollTo(0, 0) }, [route])
 
   // Entry screens show one question and nothing else, so the tab bar and update notice step aside.
-  const [section, childId, entryId] = route.split('/')
+  const [section, ...path] = route.split('/')
+  const [childId, entryId] = path
   const child = (children.find((c) => c.id === childId) ?? children[0]).id
   const item = ITEMS.find((i) => i.id === entryId)
   const paper = PAPERS.find((p) => p.id === entryId)
   if (section === 'record' && item) return <><Sky /><Entry key={route} child={child} item={item} /></>
   if (section === 'record' && paper) return <><Sky /><Paper key={route} child={child} paper={paper} /></>
 
+  if (section === 'todo' && path.length) {
+    const task = buildTasks(items, children).tasks.find((t) => t.id === path.join('/'))
+    if (task || childId === 'new') return <><Sky /><TaskEditor key={route} task={task} /></>
+  }
+
+  lastPage = route
   const tab = TABS.find((t) => t.id === section)?.id ?? 'todo'
   return (
     <>
@@ -106,6 +120,13 @@ export const Icon = ({ d }: { d: string }) => (
     <path d={d} />
   </svg>
 )
+export const TopBar = ({ onClose, name }: { onClose: () => void; name?: string }) => (
+  <div className="top-bar">
+    <button className="icon-button" aria-label="Close" onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" /></button>
+    {name && <p>{name}</p>}
+  </div>
+)
+
 export const WARNING = 'M12 4l9 16H3zM12 10v4M12 17v.5'
 export const NOT_SAVED = "That didn't save. Free up space on this device, then try again."
 

@@ -2,28 +2,51 @@ import { useState } from 'react'
 import { Icon, NOT_SAVED, WARNING } from './App'
 import { save, useItems } from './db'
 import { InstallCard } from './InstallCard'
-import { arcDots, daysBetween, deadline, groupTasks, localDay, seedTasks, type Task } from './tasks'
+import { forCalendar, toIcs } from './ics'
+import { arcDots, daysBetween, deadline, groupTasks, localDay, type Task } from './tasks'
+import { buildTasks } from './todos'
 
 const CHECK = 'M6 12.5l4 4 8-9'
 
 export function Todo() {
-  const { get, empty } = useItems()
+  const { get, items, children, empty } = useItems()
   const [failed, setFailed] = useState(false)
   const today = localDay()
-  const birth = get('child-1/birth')?.at.slice(0, 10)
   const home = get('home') ?? false
-  // Dates come from the birth date every time, so correcting it moves every deadline.
-  const tasks = seedTasks(birth).map((t) => ({ ...t, ...get(`task/${t.id}`) }))
+  const { tasks, birth } = buildTasks(items, children)
   const groups = groupTasks(tasks, today, home)
+  const active = groups.filter((g) => g.name !== 'Done')
+  const done = groups.find((g) => g.name === 'Done')
 
   const attempt = async (saving: Promise<void>) => {
     try { await saving; setFailed(false) } catch { setFailed(true) }
   }
   const toggle = async (t: Task) => {
-    await attempt(save(`task/${t.id}`, { done: !t.done }))
+    await attempt(save(`task/${t.id}`, { ...get(`task/${t.id}`), done: !t.done }))
     // The row moves to another group, so keep keyboard and screen reader focus with it.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#task-${t.id} button`)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => document.getElementById(`task-${t.id}`)?.querySelector('button')?.focus({ preventScroll: true }))
   }
+  const rows = (list: Task[], hideDeadline = false) => list.length > 0 && (
+    <ul className="card glass rows">
+      {list.map((t) => (
+        <li key={t.id} id={`task-${t.id}`}>
+          {t.result ? (
+            <a className="check" href={`#${t.result}`} data-done={t.done || undefined} aria-label={`${named(t)}, ${t.done ? 'done, open result' : 'add result'}`}>
+              <span><Icon d={CHECK} /></span>
+            </a>
+          ) : (
+            <button className="check" aria-pressed={!!t.done} data-done={t.done || undefined} aria-label={`${named(t)}, done`} onClick={() => toggle(t)}>
+              <span><Icon d={CHECK} /></span>
+            </button>
+          )}
+          <a className="task-link" href={`#todo/${t.id}`}>
+            <h3>{t.title}</h3>
+            <Meta today={today} task={t} home={home} hideDeadline={hideDeadline || !!t.done} />
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
     <div className="todo-grid">
@@ -31,11 +54,11 @@ export function Todo() {
       <div className="groups">
         {birth && <InstallCard empty={empty} />}
         <div role="alert">{failed && <p className="message red"><Icon d={WARNING} />{NOT_SAVED}</p>}</div>
-        {groups.map((g, i) => {
-          const big = i === 0 && g.name !== 'Done' ? g.tasks[0] : undefined
-          const rest = g.tasks.filter((t) => t !== big)
+        {active.map((g, i) => {
+          const big = i === 0 ? g.tasks[0] : undefined
+          const leaving = g.name === 'Before you leave'
           return (
-            <section key={g.name} aria-labelledby={`g-${i}`} className={g.name === 'Done' ? 'done-group' : ''}>
+            <section key={g.name} aria-labelledby={`g-${i}`}>
               <h2 id={`g-${i}`} className={g.name === 'Overdue' ? 'overdue' : ''}>
                 {g.name === 'Overdue' && <Icon d={WARNING} />}
                 {g.name}
@@ -43,50 +66,57 @@ export function Todo() {
               {big && (
                 <div className="card glass urgent" id={`task-${big.id}`}>
                   <h3>{big.title}</h3>
-                  <Meta today={today} task={big} home={home} hideDeadline={g.name === 'Before you leave'} />
-                  <button className="button primary" onClick={() => toggle(big)}>
-                    <Icon d={CHECK} />
-                    Mark done
-                  </button>
+                  <Meta today={today} task={big} home={home} hideDeadline={leaving} />
+                  <div className="buttons">
+                    {big.result
+                      ? <a className="button primary" href={`#${big.result}`}>Add result</a>
+                      : <button className="button primary" onClick={() => toggle(big)}><Icon d={CHECK} />Mark done</button>}
+                    <a className="button quiet" href={`#todo/${big.id}`} aria-label={`Edit ${named(big)}`}>Edit</a>
+                  </div>
                 </div>
               )}
-              {rest.length > 0 && (
-                <ul className="card glass rows">
-                  {rest.map((t) => (
-                    <li key={t.id} id={`task-${t.id}`}>
-                      <button className="check" aria-pressed={!!t.done} aria-label={`${t.title}, done`} onClick={() => toggle(t)}>
-                        <span><Icon d={CHECK} /></span>
-                      </button>
-                      <div>
-                        <h3>{t.title}</h3>
-                        {!t.done && <Meta today={today} task={t} home={home} hideDeadline={g.name === 'Before you leave'} />}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {g.name === 'Before you leave' && (
-                <button className="button quiet" onClick={() => attempt(save('home', true))}>We're home</button>
-              )}
+              {rows(g.tasks.filter((t) => t !== big), leaving)}
+              {leaving && <button className="button quiet" onClick={() => attempt(save('home', true))}>We're home</button>}
             </section>
           )
         })}
+        {!active.length && <p className="all-done">Nothing left to do right now.</p>}
+        <div className="list-actions">
+          <a className="button quiet" href="#todo/new">Add task</a>
+          {forCalendar(tasks).length > 0 && <button className="button text" onClick={() => download(toIcs(tasks))}>Add deadlines to my calendar</button>}
+          {home && <button className="button text" onClick={() => attempt(save('home', false))}>We're still at the hospital</button>}
+        </div>
+        {done && (
+          <section aria-labelledby="g-done" className="done-group">
+            <h2 id="g-done">Done</h2>
+            {rows(done.tasks)}
+          </section>
+        )}
       </div>
     </div>
   )
+}
+
+const named = (t: Task) => (t.who ? `${t.title} for ${t.who}` : t.title)
+
+function download(ics: string) {
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  Object.assign(document.createElement('a'), { href: url, download: 'first-light-deadlines.ics' }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000) // iPhone reads the file after a confirmation
 }
 
 function Meta({ task, today, home, hideDeadline }: { task: Task; today: string; home: boolean; hideDeadline: boolean }) {
   const d = deadline(task, today, home)
   return (
     <>
+      {task.who && <p className="deadline">{task.who}</p>}
       {!hideDeadline && (
         <p className={d.urgent ? 'deadline red' : 'deadline'}>
           {d.urgent && <Icon d={WARNING} />}
           {d.text}
         </p>
       )}
-      {task.note && <p className="note">{task.note}</p>}
+      {task.note && !task.done && <p className="note">{task.note}</p>}
     </>
   )
 }
@@ -141,12 +171,12 @@ function Arc({ day, tasks, birth }: { day: number; tasks: Task[]; birth: string 
               key={d.day}
               className={done ? 'dot dim' : 'dot'}
               style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%` }}
-              aria-label={`Day ${d.day}: ${d.tasks.map((t) => t.title).join(', ')}${done ? ', done' : ''}`}
+              aria-label={`Day ${d.day}: ${d.tasks.map(named).join(', ')}${done ? ', done' : ''}`}
               onClick={() => {
                 const el = document.getElementById(`task-${d.tasks[0].id}`)
                 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
                 el?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
-                el?.querySelector('button')?.focus({ preventScroll: true })
+                el?.querySelector<HTMLElement>('button, a')?.focus({ preventScroll: true })
               }}
             >
               <span>{d.tasks.length > 1 ? d.tasks.length : ''}</span>
