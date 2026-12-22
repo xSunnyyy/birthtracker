@@ -1,4 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { BirthEntry } from './BirthEntry'
+import { useItems } from './db'
+import { InstallCard } from './InstallCard'
+import { usePwa } from './pwa'
+import { Record } from './Record'
 import { Todo } from './Todo'
 import { WeightEntry } from './WeightEntry'
 import { WhenToCall } from './WhenToCall'
@@ -13,28 +18,41 @@ const TABS = [
   { id: 'todo', label: 'To do', icon: 'M4 6.5l1.5 1.5L8 5M4 13.5l1.5 1.5L8 12M12 7h8M12 14h8M12 20h8M5 20h1' },
   { id: 'record', label: 'Birth record', icon: 'M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zM9 8h6M9 12h6M9 16h3' },
   { id: 'questions', label: 'Questions', icon: 'M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5' },
-  { id: 'call', label: 'When to call', icon: 'M6 3h3l2 5-2.5 1.500a11 11 0 005 5L15 12l5 2v3a3 3 0 01-3 3A14 14 0 013 6a3 3 0 013-3z' },
+  { id: 'call', label: 'When to call', icon: 'M6 3h3l2 5-2.5 1.5a11 11 0 005 5L15 12l5 2v3a3 3 0 01-3 3A14 14 0 013 6a3 3 0 013-3z' },
 ] as const
-type Tab = (typeof TABS)[number]['id']
 
-const isTab = (s: string): s is Tab => TABS.some((t) => t.id === s)
+/** The address holds the screen, so the phone's back button works. */
+const useRoute = () =>
+  useSyncExternalStore(
+    (l) => (addEventListener('hashchange', l), () => removeEventListener('hashchange', l)),
+    () => location.hash.slice(1) || 'todo',
+  )
+
+/** Leaves an entry screen without keeping it in the back history. */
+const leaveTo = (route: string) => location.replace(`#${route}`)
 
 export function App() {
-  const [tab, setTab] = useState<Tab>(() => {
-    const h = location.hash.slice(1)
-    return isTab(h) ? h : 'todo'
-  })
+  const route = useRoute()
+  const { update } = usePwa()
+  const { empty } = useItems()
   const settings = useRef<HTMLDialogElement>(null)
+  const [, refresh] = useReducer((n: number) => n + 1, 0)
 
-  const go = (t: Tab) => {
-    setTab(t)
-    history.replaceState(null, '', `#${t}`)
-    scrollTo(0, 0)
-  }
+  // An app left open overnight should show the new day when someone comes back to it.
+  useEffect(() => {
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
+  // Braces matter: newer browsers return a promise from scrollTo, and React would call it as a cleanup.
+  useEffect(() => { scrollTo(0, 0) }, [route])
 
-  // Entry screens show one question and nothing else, so the tab bar steps aside.
-  if (tab === 'record') return <><Sky /><WeightEntry onClose={() => go('todo')} /></>
+  // Entry screens show one question and nothing else, so the tab bar and update notice step aside.
+  if (route === 'record/birth')
+    return <><Sky /><BirthEntry onClose={() => leaveTo('record')} onSaved={() => leaveTo('record/weight')} /></>
+  if (route === 'record/weight')
+    return <><Sky /><WeightEntry onClose={() => leaveTo('record')} /></>
 
+  const tab = TABS.find((t) => t.id === route)?.id ?? 'todo'
   return (
     <>
       {tab !== 'call' && <Sky />}
@@ -43,20 +61,34 @@ export function App() {
           <Icon d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" />
         </button>
         {tab === 'todo' && <Todo />}
+        {tab === 'record' && <Record />}
         {tab === 'questions' && <><h1>Questions</h1><p>This tab is built in phase 4.</p></>}
         {tab === 'call' && <WhenToCall />}
       </main>
-      <nav className="tabs glass" aria-label="Main">
-        {TABS.map((t) => (
-          <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-            <Icon d={t.icon} />
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <div className="dock">
+        <div role="status">
+          {update && (
+            <div className="update">
+              <span>Update available</span>
+              <button className="button" onClick={update}>Update</button>
+            </div>
+          )}
+        </div>
+        <nav className="tabs glass" aria-label="Main">
+          {TABS.map((t) => (
+            <a key={t.id} href={`#${t.id}`} aria-current={tab === t.id ? 'page' : undefined}>
+              <Icon d={t.icon} />
+              {t.label}
+            </a>
+          ))}
+        </nav>
+      </div>
       <dialog ref={settings} className="sheet" aria-labelledby="settings-title">
         <h2 id="settings-title">Settings</h2>
         <ThemePicker />
+        <InstallCard empty={empty} plain />
+        <h3>Your privacy</h3>
+        <p>Everything you enter stays on this device. Nothing is uploaded, and there are no ads or tracking. If you delete the app or clear this browser's data, it is gone.</p>
         <form method="dialog">
           <button className="button quiet">Close</button>
         </form>
@@ -72,6 +104,8 @@ export const Icon = ({ d }: { d: string }) => (
     <path d={d} />
   </svg>
 )
+export const WARNING = 'M12 4l9 16H3zM12 10v4M12 17v.5'
+export const NOT_SAVED = "That didn't save. Free up space on this device, then try again."
 
 function ThemePicker() {
   const [theme, setTheme] = useState(() => {

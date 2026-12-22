@@ -1,31 +1,36 @@
 import { useState } from 'react'
-import { Icon } from './App'
-import { addDays, arcDots, daysBetween, deadline, groupTasks, localDay, seedTasks, type Task } from './tasks'
+import { Icon, NOT_SAVED, WARNING } from './App'
+import { save, useItems } from './db'
+import { InstallCard } from './InstallCard'
+import { arcDots, daysBetween, deadline, groupTasks, localDay, seedTasks, type Task } from './tasks'
 
-// Sample data for the design checkpoint. Add ?day=6 (or 41, or none) to the address to preview other days.
-const preview = new URLSearchParams(location.search).get('day') ?? '2'
-const today = localDay()
-const birth = preview === 'none' ? undefined : addDays(today, -Number(preview))
-const sample: Task[] = [...seedTasks(birth), { id: 'car-seat', title: 'Put the car seat in the car', done: true }]
-
-const WARNING = 'M12 4l9 16H3zM12 10v4M12 17v.5'
-const CHECK = 'M6 12.500l4 4 8-9'
+const CHECK = 'M6 12.5l4 4 8-9'
 
 export function Todo() {
-  const [tasks, setTasks] = useState(sample)
-  const [home, setHome] = useState(Number(preview) > 3)
+  const { get, empty } = useItems()
+  const [failed, setFailed] = useState(false)
+  const today = localDay()
+  const birth = get('child-1/birth')?.slice(0, 10)
+  const home = get('home') ?? false
+  // Dates come from the birth date every time, so correcting it moves every deadline.
+  const tasks = seedTasks(birth).map((t) => ({ ...t, ...get(`task/${t.id}`) }))
   const groups = groupTasks(tasks, today, home)
 
-  const toggle = (id: string) => {
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, done: !t.done } : t)))
+  const attempt = async (saving: Promise<void>) => {
+    try { await saving; setFailed(false) } catch { setFailed(true) }
+  }
+  const toggle = async (t: Task) => {
+    await attempt(save(`task/${t.id}`, { done: !t.done }))
     // The row moves to another group, so keep keyboard and screen reader focus with it.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#task-${id} button`)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#task-${t.id} button`)?.focus({ preventScroll: true }))
   }
 
   return (
     <div className="todo-grid">
-      <Header tasks={tasks} />
+      <Header tasks={tasks} birth={birth} today={today} empty={empty} />
       <div className="groups">
+        {birth && <InstallCard empty={empty} />}
+        <div role="alert">{failed && <p className="message red"><Icon d={WARNING} />{NOT_SAVED}</p>}</div>
         {groups.map((g, i) => {
           const big = i === 0 && g.name !== 'Done' ? g.tasks[0] : undefined
           const rest = g.tasks.filter((t) => t !== big)
@@ -38,8 +43,8 @@ export function Todo() {
               {big && (
                 <div className="card glass urgent" id={`task-${big.id}`}>
                   <h3>{big.title}</h3>
-                  <Meta task={big} home={home} hideDeadline={g.name === 'Before you leave'} />
-                  <button className="button primary" onClick={() => toggle(big.id)}>
+                  <Meta today={today} task={big} home={home} hideDeadline={g.name === 'Before you leave'} />
+                  <button className="button primary" onClick={() => toggle(big)}>
                     <Icon d={CHECK} />
                     Mark done
                   </button>
@@ -49,19 +54,19 @@ export function Todo() {
                 <ul className="card glass rows">
                   {rest.map((t) => (
                     <li key={t.id} id={`task-${t.id}`}>
-                      <button className="check" aria-pressed={!!t.done} aria-label={`${t.title}, done`} onClick={() => toggle(t.id)}>
+                      <button className="check" aria-pressed={!!t.done} aria-label={`${t.title}, done`} onClick={() => toggle(t)}>
                         <span><Icon d={CHECK} /></span>
                       </button>
                       <div>
                         <h3>{t.title}</h3>
-                        {!t.done && <Meta task={t} home={home} hideDeadline={g.name === 'Before you leave'} />}
+                        {!t.done && <Meta today={today} task={t} home={home} hideDeadline={g.name === 'Before you leave'} />}
                       </div>
                     </li>
                   ))}
                 </ul>
               )}
               {g.name === 'Before you leave' && (
-                <button className="button quiet" onClick={() => setHome(true)}>We're home</button>
+                <button className="button quiet" onClick={() => attempt(save('home', true))}>We're home</button>
               )}
             </section>
           )
@@ -71,7 +76,7 @@ export function Todo() {
   )
 }
 
-function Meta({ task, home, hideDeadline }: { task: Task; home: boolean; hideDeadline: boolean }) {
+function Meta({ task, today, home, hideDeadline }: { task: Task; today: string; home: boolean; hideDeadline: boolean }) {
   const d = deadline(task, today, home)
   return (
     <>
@@ -86,18 +91,19 @@ function Meta({ task, home, hideDeadline }: { task: Task; home: boolean; hideDea
   )
 }
 
-function Header({ tasks }: { tasks: Task[] }) {
+function Header({ tasks, birth, today, empty }: { empty: boolean; tasks: Task[]; birth?: string; today: string }) {
   if (!birth)
     return (
       <header className="arc-header no-birth">
+        <InstallCard empty={empty} />
         <h1>When was your baby born?</h1>
         <p>The birth date sets every deadline below.</p>
-        <button className="button quiet">Add birth date</button>
+        <a className="button quiet" href="#record/birth">Add birth date</a>
       </header>
     )
   const day = daysBetween(birth, today)
   if (day > 30) return <header className="arc-header collapsed"><h1>Day {day}</h1></header>
-  return <Arc day={day} tasks={tasks} />
+  return <Arc day={day} tasks={tasks} birth={birth} />
 }
 
 const W = 360
@@ -107,7 +113,7 @@ const at = (day: number) => {
   return { x: W / 2 + (W / 2 - 16) * Math.cos(a), y: H - 20 - (H - 44) * Math.sin(a) }
 }
 
-function Arc({ day, tasks }: { day: number; tasks: Task[] }) {
+function Arc({ day, tasks, birth }: { day: number; tasks: Task[]; birth: string }) {
   const now = at(day)
   return (
     <header className="arc-header">
@@ -127,7 +133,7 @@ function Arc({ day, tasks }: { day: number; tasks: Task[] }) {
           <circle className="mark" cx={now.x} cy={now.y} r="24" fill="url(#glow)" />
           <circle className="mark" cx={now.x} cy={now.y} r="7.5" fill="var(--action)" />
         </svg>
-        {arcDots(tasks, birth!).map((d) => {
+        {arcDots(tasks, birth).map((d) => {
           const p = at(d.day)
           const done = d.tasks.every((t) => t.done)
           return (

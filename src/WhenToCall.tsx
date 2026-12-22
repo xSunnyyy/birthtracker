@@ -1,4 +1,4 @@
-import { Icon } from './App'
+import { Icon, WARNING } from './App'
 import { PEOPLE, type Sign } from './whenToCall.content'
 
 export function WhenToCall() {
@@ -13,7 +13,7 @@ export function WhenToCall() {
           <section key={p.who} aria-labelledby={`call-${p.who}`}>
             <h2 id={`call-${p.who}`}>{p.who}</h2>
             <div className="solid emergency">
-              <h3><Icon d="M12 4l9 16H3zM12 10v4M12 17v.5" />Call 911</h3>
+              <h3><Icon d={WARNING} />Call 911</h3>
               <Signs signs={p.call911} />
             </div>
             <div className="solid">

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addDays, arcDots, deadline, groupOf, groupTasks, seedTasks } from './tasks'
+import { addDays, arcDots, checkBirth, deadline, groupOf, groupTasks, seedTasks } from './tasks'
 import { checkWeight, otherUnit, toGrams } from './units'
 import { PEOPLE } from './whenToCall.content'
 
@@ -32,6 +32,14 @@ test('deadlines count from the birth date as day 0, across month and DST changes
   expect(deadline(by.insurance, '2026-06-03', false).text).toBe('28 days left')
   expect(deadline(by.pediatrician, '2026-06-06', true)).toEqual({ text: 'Today', urgent: true })
   expect(deadline(by.pediatrician, '2026-06-07', true)).toEqual({ text: '1 day overdue', urgent: true })
+})
+
+test('birth date cannot be in the future, and an old one only warns', () => {
+  const now = new Date(2026, 5, 3, 9, 30)
+  expect(checkBirth('', now).error).toBeTruthy()
+  expect(checkBirth('2026-06-03T09:31', now).error).toBeTruthy()
+  expect(checkBirth('2026-06-03T09:30', now)).toEqual({})
+  expect(checkBirth('2025-06-01T09:30', now)).toEqual({ warning: expect.any(String) })
 })
 
 test('groups move with the day and with "We\'re home"', () => {

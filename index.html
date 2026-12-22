@@ -4,22 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#E6F0EC" />
+    <meta name="description" content="Medical details, deadlines and questions for the first weeks after birth. Works offline." />
+    <meta name="apple-mobile-web-app-title" content="First Light" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>First Light</title>
-    <script>
-      // Runs before first paint so the wrong theme never flashes.
-      ;(function () {
-        var dark = matchMedia('(prefers-color-scheme: dark)')
-        window.applyTheme = function () {
-          var choice = 'system'
-          try { choice = localStorage.getItem('theme') || 'system' } catch (e) {}
-          var theme = choice === 'system' ? (dark.matches ? 'dark' : 'light') : choice
-          document.documentElement.dataset.theme = theme
-          document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#071A1F' : '#E6F0EC'
-        }
-        applyTheme()
-        dark.addEventListener('change', applyTheme)
-      })()
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
