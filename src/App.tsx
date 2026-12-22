@@ -126,4 +126,4 @@ export const TopBar = ({ onClose, name }: { onClose: () => void; name?: string }
 )
 
 export const WARNING = 'M12 4l9 16H3zM12 10v4M12 17v.5'
-export const NOT_SAVED = "That didn't save. Free up space on this device, then try again."
+export const NOT_SAVED = "That didn't save. Try again. If it keeps happening, close First Light fully and reopen it, or free up space on this device."

@@ -32,3 +32,4 @@ Choices made on top of the original build brief.
 - A backup is one JSON file with everything in it, photos and earlier values included. Every value is checked before a restore, and a restore either fully works or changes nothing.
 - On iPhone a backup goes through the share sheet, because installed apps there have no downloads list.
 - The summary includes notes but not photos. It lists what isn't recorded, so gaps are visible.
+- Phones can drop or stall on-device storage. A dropped connection is reopened and retried. After 4 seconds without an answer, the app says so and uses a new connection for the next try.

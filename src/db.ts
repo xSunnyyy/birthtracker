@@ -34,7 +34,7 @@ let onBlocked = () => {}
 /** Settles if another open window is still on an older version and has to close first. */
 export const blocked = new Promise<void>((r) => (onBlocked = r))
 
-const db = openDB<Schema>('first-light', 2, {
+const open = () => openDB<Schema>('first-light', 2, {
   async upgrade(db, from, _to, tx) {
     if (from < 1) {
       db.createObjectStore('items', { keyPath: 'id' })
@@ -49,8 +49,38 @@ const db = openDB<Schema>('first-light', 2, {
     }
   },
   blocked: () => onBlocked(),
+  terminated: () => reopen(),
 })
+let db = open()
 db.catch(() => {}) // reported by load() and save()
+
+function reopen() {
+  db.then((d) => d.close(), () => {})
+  db = open()
+  db.catch(() => {})
+}
+
+/**
+ * Phones, iPhones above all, can drop the storage connection in the background or stop answering without an error.
+ * After either one, start a new connection. Only a drop is retried here: a stall has already kept someone waiting.
+ */
+async function dependably<T>(work: () => Promise<T>, giveUp?: () => void): Promise<T> {
+  const attempt = async () => {
+    let timer: ReturnType<typeof setTimeout>
+    const stalled = new Promise<'stalled'>((r) => { timer = setTimeout(r, 4000, 'stalled') })
+    const result = await Promise.race([work().then((value) => ({ value })), stalled]).finally(() => clearTimeout(timer))
+    if (result !== 'stalled') return result
+    giveUp?.()
+    reopen()
+    throw new Error('Storage is not answering')
+  }
+  const dropped = (e: unknown) => ['InvalidStateError', 'UnknownError', 'AbortError'].includes((e as Error)?.name)
+  return (await attempt().catch((e) => {
+    if (!dropped(e)) throw e
+    reopen()
+    return attempt()
+  })).value
+}
 
 let state = { items: new Map<string, unknown>(), photoKeys: [] as string[] }
 const listeners = new Set<() => void>()
@@ -58,8 +88,10 @@ const otherTabs = typeof BroadcastChannel === 'undefined' ? undefined : new Broa
 if (otherTabs) otherTabs.onmessage = () => void load().catch(() => {})
 
 export async function load() {
-  const d = await db
-  const [rows, photoKeys] = await Promise.all([d.getAll('items'), d.getAllKeys('photos')])
+  const [rows, photoKeys] = await dependably(async () => {
+    const d = await db
+    return Promise.all([d.getAll('items'), d.getAllKeys('photos')])
+  })
   state = { items: new Map(rows.map((r) => [r.id, r.value])), photoKeys }
   listeners.forEach((l) => l())
 }
@@ -74,13 +106,19 @@ const keep = () => void globalThis.navigator?.storage?.persist?.().catch(() => {
 
 /** Resolves only once the value is on disk. The previous value moves to history in the same transaction. */
 export async function save<K extends Id>(id: K, value: Items[K]) {
-  const tx = (await db).transaction(['items', 'history'], 'readwrite', { durability: 'strict' })
-  const old = await tx.objectStore('items').get(id)
-  if (JSON.stringify(old?.value) !== JSON.stringify(value)) {
-    if (old) tx.objectStore('history').add({ ...old, key: crypto.randomUUID() })
-    tx.objectStore('items').put({ id, value, updatedAt: Date.now() })
-  }
-  await tx.done
+  let abandon = () => {}
+  await dependably(async () => {
+    const tx = (await db).transaction(['items', 'history'], 'readwrite', { durability: 'strict' })
+    tx.done.catch(() => {}) // the await below reports it
+    // Once someone is told it didn't save, it must not turn up later over a newer value.
+    abandon = () => { try { tx.abort() } catch { /* already finished */ } }
+    const old = await tx.objectStore('items').get(id)
+    if (JSON.stringify(old?.value) !== JSON.stringify(value)) {
+      if (old) tx.objectStore('history').add({ ...old, key: crypto.randomUUID() })
+      tx.objectStore('items').put({ id, value, updatedAt: Date.now() })
+    }
+    await tx.done
+  }, () => abandon())
   await changed()
   keep()
 }
