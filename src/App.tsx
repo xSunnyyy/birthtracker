@@ -1,11 +1,11 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import { BirthEntry } from './BirthEntry'
 import { useItems } from './db'
+import { Entry, Paper } from './Entry'
 import { InstallCard } from './InstallCard'
+import { ITEMS, PAPERS } from './items'
 import { usePwa } from './pwa'
 import { Record } from './Record'
 import { Todo } from './Todo'
-import { WeightEntry } from './WeightEntry'
 import { WhenToCall } from './WhenToCall'
 
 declare global {
@@ -29,12 +29,12 @@ const useRoute = () =>
   )
 
 /** Leaves an entry screen without keeping it in the back history. */
-const leaveTo = (route: string) => location.replace(`#${route}`)
+export const leaveTo = (route: string) => location.replace(`#${route}`)
 
 export function App() {
   const route = useRoute()
   const { update } = usePwa()
-  const { empty } = useItems()
+  const { empty, children } = useItems()
   const settings = useRef<HTMLDialogElement>(null)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
 
@@ -47,12 +47,14 @@ export function App() {
   useEffect(() => { scrollTo(0, 0) }, [route])
 
   // Entry screens show one question and nothing else, so the tab bar and update notice step aside.
-  if (route === 'record/birth')
-    return <><Sky /><BirthEntry onClose={() => leaveTo('record')} onSaved={() => leaveTo('record/weight')} /></>
-  if (route === 'record/weight')
-    return <><Sky /><WeightEntry onClose={() => leaveTo('record')} /></>
+  const [section, childId, entryId] = route.split('/')
+  const child = (children.find((c) => c.id === childId) ?? children[0]).id
+  const item = ITEMS.find((i) => i.id === entryId)
+  const paper = PAPERS.find((p) => p.id === entryId)
+  if (section === 'record' && item) return <><Sky /><Entry key={route} child={child} item={item} /></>
+  if (section === 'record' && paper) return <><Sky /><Paper key={route} child={child} paper={paper} /></>
 
-  const tab = TABS.find((t) => t.id === route)?.id ?? 'todo'
+  const tab = TABS.find((t) => t.id === section)?.id ?? 'todo'
   return (
     <>
       {tab !== 'call' && <Sky />}
@@ -61,7 +63,7 @@ export function App() {
           <Icon d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" />
         </button>
         {tab === 'todo' && <Todo />}
-        {tab === 'record' && <Record />}
+        {tab === 'record' && <Record child={child} />}
         {tab === 'questions' && <><h1>Questions</h1><p>This tab is built in phase 4.</p></>}
         {tab === 'call' && <WhenToCall />}
       </main>

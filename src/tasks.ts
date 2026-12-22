@@ -21,13 +21,6 @@ export const localDay = (d = new Date()) =>
 export const localMinute = (d = new Date()) =>
   `${localDay(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-export function checkBirth(value: string, now = new Date()): { error?: string; warning?: string } {
-  if (!value || Number.isNaN(Date.parse(value))) return { error: 'Enter the date and time, or skip for now.' }
-  if (value > localMinute(now)) return { error: "That's in the future. Check the date." }
-  if (daysBetween(value.slice(0, 10), localDay(now)) > 100) return { warning: 'That was over 3 months ago. If the year is right, save it.' }
-  return {}
-}
-
 /** Birth date is day 0, so "day 3" means three days old. */
 export function seedTasks(birth?: string): Task[] {
   const day = (n: number) => (birth ? addDays(birth, n) : undefined)

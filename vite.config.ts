@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
-import vercel from './vercel.json'
+import vercel from './vercel.json' with { type: 'json' }
 
 export default defineConfig({
   plugins: [

@@ -3,13 +3,22 @@ import '@fontsource-variable/figtree/wght.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
-import { load } from './db'
+import { blocked, load } from './db'
 import { registerServiceWorker } from './pwa'
 import './style.css'
 
 const root = createRoot(document.getElementById('root')!)
 
 registerServiceWorker().catch(() => {}) // the app still works online without it
+
+blocked.then(() =>
+  root.render(
+    <main className="page">
+      <h1>Close other First Light windows</h1>
+      <p>An older version is still open in another tab or window. Finish there, close it, and this one will continue on its own.</p>
+    </main>,
+  ),
+)
 
 load()
   .then(() => root.render(<StrictMode><App /></StrictMode>))

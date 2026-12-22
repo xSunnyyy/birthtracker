@@ -16,3 +16,10 @@ Choices made on top of the original build brief.
 - No special handling for the iPhone status bar.
 - Only the main text color may sit directly on the sky. Secondary text fails AA over the warm glow, so it stays on cards.
 - Red is a crimson (`#A30F3F` light, `#FFA3BB` dark) so it can't be mistaken for the action color.
+- Screens: `src/items.ts` lists all 16 items. Every entry screen is drawn from that list.
+- A saved item opens with "Save", which returns to the record. A new one has "Save and next", which goes to the next empty item.
+- A box left empty stays empty. It is never shown as zero.
+- "Unusual" warnings only catch typos and unit mix-ups. The limits are not medical ranges.
+- "Clear this answer" takes back a mistaken entry. The old value stays in history.
+- Removing a child deletes their record, history and photos for good, after a confirmation. The first child can't be removed.
+- Photos are shrunk to 2000px on the long side, which also removes their location data.

@@ -10,7 +10,7 @@ export function Todo() {
   const { get, empty } = useItems()
   const [failed, setFailed] = useState(false)
   const today = localDay()
-  const birth = get('child-1/birth')?.slice(0, 10)
+  const birth = get('child-1/birth')?.at.slice(0, 10)
   const home = get('home') ?? false
   // Dates come from the birth date every time, so correcting it moves every deadline.
   const tasks = seedTasks(birth).map((t) => ({ ...t, ...get(`task/${t.id}`) }))
@@ -98,7 +98,7 @@ function Header({ tasks, birth, today, empty }: { empty: boolean; tasks: Task[];
         <InstallCard empty={empty} />
         <h1>When was your baby born?</h1>
         <p>The birth date sets every deadline below.</p>
-        <a className="button quiet" href="#record/birth">Add birth date</a>
+        <a className="button quiet" href="#record/child-1/birth">Add birth date</a>
       </header>
     )
   const day = daysBetween(birth, today)

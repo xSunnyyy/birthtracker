@@ -1,15 +1,16 @@
 import { expect, test } from 'vitest'
-import { addDays, arcDots, checkBirth, deadline, groupOf, groupTasks, seedTasks } from './tasks'
-import { checkWeight, otherUnit, toGrams } from './units'
+import { checkBirth, checkItem, ITEMS, showValue, statusOf, trim } from './items'
+import { addDays, arcDots, deadline, groupOf, groupTasks, seedTasks } from './tasks'
+import { checkApgar, checkBilirubin, checkGestation, checkLength, checkWeight, otherLength, otherWeight, toGrams } from './units'
 import { PEOPLE } from './whenToCall.content'
 
 const lb = (l: string, oz: string) => ({ unit: 'lb' as const, lb: l, oz })
 const kg = (k: string) => ({ unit: 'kg' as const, kg: k })
 
 test('weight converts both ways and carries rounded ounces', () => {
-  expect(otherUnit(lb('7', '6'))).toBe('3.35 kg')
-  expect(otherUnit(kg('3.35'))).toBe('7 lb 6.2 oz')
-  expect(otherUnit(kg('3.6287'))).toBe('8 lb 0 oz')
+  expect(otherWeight(lb('7', '6'))).toBe('3.35 kg')
+  expect(otherWeight(kg('3.35'))).toBe('7 lb 6.2 oz')
+  expect(otherWeight(kg('3.6287'))).toBe('8 lb 0 oz')
   expect(toGrams(kg('3,35'))).toBeCloseTo(3350)
 })
 
@@ -58,4 +59,54 @@ test('arc combines dots that would overlap and drops ones past day 30', () => {
 
 test('every warning sign has a source', () => {
   for (const p of PEOPLE) for (const s of [...p.call911, ...p.callDoctor]) expect(s.sources.length, s.sign).toBeGreaterThan(0)
+})
+
+const item = (id: string) => ITEMS.find((i) => i.id === id)!
+
+test('length converts both ways and catches impossible values', () => {
+  expect(otherLength({ unit: 'in', in: '20' })).toBe('50.8 cm')
+  expect(otherLength({ unit: 'cm', cm: '50.8' })).toBe('20.0 in')
+  const check = checkLength(30, 62, 80)
+  expect(check({ unit: 'in', in: '50' }).error).toBeTruthy() // cm typed as inches
+  expect(check({ unit: 'cm', cm: '20' }).warning).toBeTruthy() // inches typed as cm
+  expect(check({ unit: 'in', in: '20' })).toEqual({})
+})
+
+test('gestation, Apgar and bilirubin reject impossible input', () => {
+  expect(checkGestation({ weeks: '39', days: '7' }).error).toBeTruthy()
+  expect(checkGestation({ weeks: '4', days: '2' }).error).toBeTruthy()
+  expect(checkGestation({ weeks: '39' })).toEqual({})
+  expect(checkApgar({ one: '11' }).error).toBeTruthy()
+  expect(checkApgar({ one: '8.5' }).error).toBeTruthy()
+  expect(checkApgar({ one: '0', five: '10' })).toEqual({})
+  expect(checkBilirubin({ mgdl: '-1' }).error).toBeTruthy()
+  expect(checkBilirubin({ mgdl: '7.2' })).toEqual({})
+})
+
+test('a blank box is never shown as zero', () => {
+  expect(showValue(item('gestation'), { weeks: '39' })).toBe('39 weeks')
+  expect(showValue(item('gestation'), { weeks: '39', days: '0' })).toBe('39 weeks 0 days')
+  expect(showValue(item('apgar'), { five: '9' })).toBe('9 at 5 minutes')
+})
+
+test('only the chosen unit or answer is saved', () => {
+  expect(trim(item('weight'), { unit: 'kg', kg: '3.350', lb: '7', oz: '6' })).toEqual({ unit: 'kg', kg: '3.350' })
+  const at = '2026-06-01T10:00'
+  expect(trim(item('vitamin-k'), { choice: 'given', at })).toEqual({ choice: 'given', at })
+  expect(trim(item('vitamin-k'), { choice: 'declined', at })).toEqual({ choice: 'declined' })
+})
+
+test('times cannot be in the future, and one before birth only warns', () => {
+  const now = new Date(2026, 5, 3)
+  const check = (at: string) => checkItem(item('vitamin-k'), { choice: 'given', at }, '2026-06-01T08:00', now)
+  expect(check('2026-06-04T08:00').error).toBeTruthy()
+  expect(check('2026-06-01T07:00').warning).toBeTruthy()
+  expect(check('2026-06-01T09:00')).toEqual({})
+})
+
+test('follow-up means repeat, waiting, or not yet', () => {
+  const of = (choice: string, id = 'hearing') => statusOf(item(id), { choice })
+  expect([of('passed'), of('repeat'), of('waiting'), of('not-yet')]).toEqual(['complete', 'follow-up', 'follow-up', 'follow-up'])
+  expect([of('declined', 'vitamin-k'), of('not-yet', 'vitamin-k')]).toEqual(['complete', 'follow-up'])
+  expect(statusOf(item('hearing'), null)).toBe('missing')
 })

@@ -1,42 +1,72 @@
 import { openDB, type DBSchema } from 'idb'
 import { useSyncExternalStore } from 'react'
-import type { Weight } from './units'
+
+/** What was typed on one screen, exactly as typed. For example { unit: 'lb', lb: '7', oz: '6' }. */
+export type Value = Record<string, string>
+export type ChildId = `child-${1 | 2 | 3 | 4}`
 
 /**
  * Every saved thing is one item with a stable id, because sharing (phase 5) syncs per item.
- * Ids that belong to a child start with its key, so more children need no migration.
+ * Ids that belong to a child start with its key. null means it was entered, then removed.
  */
 export interface Items {
   home: boolean
-  'child-1/birth': string // local date and time, "2026-06-01T14:05"
-  'child-1/weight': Weight
+  [child: `child-${number}`]: { name: string }
+  [entry: `child-${number}/${string}`]: Value | null
   [task: `task/${string}`]: { done: boolean }
 }
 type Id = keyof Items & string
-export type Item = { id: string; value: unknown; updatedAt: number }
+export type Row = { id: string; value: unknown; updatedAt: number }
+export type Photo = { key: string; data: ArrayBuffer; type: string; createdAt: number }
 
 interface Schema extends DBSchema {
-  items: { key: string; value: Item }
-  history: { key: string; value: Item & { key: string }; indexes: { item: string } }
+  items: { key: string; value: Row }
+  history: { key: string; value: Row & { key: string }; indexes: { item: string } }
+  /** Key is "<item id>/<uuid>", so one key range finds an item's photos. */
+  photos: { key: string; value: Photo }
 }
 
-const db = openDB<Schema>('first-light', 1, {
-  upgrade(db) {
-    db.createObjectStore('items', { keyPath: 'id' })
-    db.createObjectStore('history', { keyPath: 'key' }).createIndex('item', 'id')
+let onBlocked = () => {}
+/** Settles if another open window is still on an older version and has to close first. */
+export const blocked = new Promise<void>((r) => (onBlocked = r))
+
+const db = openDB<Schema>('first-light', 2, {
+  async upgrade(db, from, _to, tx) {
+    if (from < 1) {
+      db.createObjectStore('items', { keyPath: 'id' })
+      db.createObjectStore('history', { keyPath: 'key' }).createIndex('item', 'id')
+    }
+    db.createObjectStore('photos', { keyPath: 'key' })
+    // Version 1 kept the birth time as plain text. Every entry is now a set of fields.
+    for (const name of ['items', 'history'] as const) {
+      const store = tx.objectStore(name)
+      for (const row of await store.getAll())
+        if (row.id === 'child-1/birth' && typeof row.value === 'string') await store.put({ ...row, value: { at: row.value } } as never)
+    }
   },
+  blocked: () => onBlocked(),
 })
 db.catch(() => {}) // reported by load() and save()
 
-let items: ReadonlyMap<string, unknown> = new Map()
+let state = { items: new Map<string, unknown>(), photoKeys: [] as string[] }
 const listeners = new Set<() => void>()
 const otherTabs = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('first-light')
 if (otherTabs) otherTabs.onmessage = () => void load().catch(() => {})
 
 export async function load() {
-  items = new Map((await (await db).getAll('items')).map((i) => [i.id, i.value]))
+  const d = await db
+  const [rows, photoKeys] = await Promise.all([d.getAll('items'), d.getAllKeys('photos')])
+  state = { items: new Map(rows.map((r) => [r.id, r.value])), photoKeys }
   listeners.forEach((l) => l())
 }
+
+async function changed() {
+  await load()
+  otherTabs?.postMessage(0)
+}
+
+// Ask only once there is something worth keeping. Some browsers show a prompt.
+const keep = () => void globalThis.navigator?.storage?.persist?.().catch(() => {})
 
 /** Resolves only once the value is on disk. The previous value moves to history in the same transaction. */
 export async function save<K extends Id>(id: K, value: Items[K]) {
@@ -47,19 +77,52 @@ export async function save<K extends Id>(id: K, value: Items[K]) {
     tx.objectStore('items').put({ id, value, updatedAt: Date.now() })
   }
   await tx.done
-  items = new Map(items).set(id, value)
-  listeners.forEach((l) => l())
-  otherTabs?.postMessage(0)
-  // Ask only once there is something worth keeping. Some browsers show a prompt.
-  void globalThis.navigator?.storage?.persist?.().catch(() => {})
+  await changed()
+  keep()
 }
 
+/** Older values, newest first, each with the time it was saved. */
 export const historyOf = async (id: Id) =>
   (await (await db).getAllFromIndex('history', 'item', id)).sort((a, b) => b.updatedAt - a.updatedAt)
+
+const inside = (id: string) => IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)
+
+export async function addPhoto(owner: string, data: ArrayBuffer, type: string) {
+  await (await db).add('photos', { key: `${owner}/${crypto.randomUUID()}`, data, type, createdAt: Date.now() })
+  await changed()
+  keep()
+}
+export const readPhoto = async (key: string) => (await db).get('photos', key)
+export async function deletePhoto(key: string) {
+  await (await db).delete('photos', key)
+  await changed()
+}
+
+/** Permanently removes a child added by mistake, with its history and photos. */
+export async function deleteChild(child: ChildId) {
+  const tx = (await db).transaction(['items', 'history', 'photos'], 'readwrite', { durability: 'strict' })
+  const history = tx.objectStore('history')
+  for (const range of [IDBKeyRange.only(child), inside(child)]) {
+    tx.objectStore('items').delete(range)
+    for (const key of await history.index('item').getAllKeys(range)) history.delete(key)
+  }
+  tx.objectStore('photos').delete(inside(child))
+  await tx.done
+  await changed()
+}
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
 
 export function useItems() {
-  const all = useSyncExternalStore(subscribe, () => items)
-  return { get: <K extends Id>(id: K) => all.get(id) as Items[K] | undefined, empty: all.size === 0 }
+  const { items, photoKeys } = useSyncExternalStore(subscribe, () => state)
+  const get = <K extends Id>(id: K) => items.get(id) as Items[K] | undefined
+  return {
+    get,
+    empty: items.size === 0 && photoKeys.length === 0,
+    photosOf: (owner: string) => photoKeys.filter((k) => k.startsWith(`${owner}/`)),
+    /** The first child always exists. Up to three more can be added. */
+    children: ([1, 2, 3, 4] as const)
+      .map((n) => ({ id: `child-${n}` as ChildId, name: get(`child-${n}`)?.name || `Baby ${n}`, added: n === 1 || items.has(`child-${n}`) }))
+      .filter((c) => c.added),
+  }
 }

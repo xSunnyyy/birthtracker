@@ -26,6 +26,8 @@ test('works offline after the first load, and nothing entered is lost', async ({
   await expect(page.getByText('Ounces go up to 15.9')).toBeVisible()
   await page.getByLabel('Ounces').fill('6')
   await page.getByRole('button', { name: 'Save and next' }).click()
+  await expect(page.getByRole('heading', { name: 'Length' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText('Saved on this device')).toBeVisible()
 
   await page.getByRole('link', { name: 'To do' }).click()
@@ -61,7 +63,7 @@ test('theme choice applies before the app loads', async ({ page }) => {
 })
 
 test('says so when the phone cannot save', async ({ page }) => {
-  await page.goto('/#record/weight')
+  await page.goto('/#record/child-1/weight')
   await page.getByLabel('Pounds').fill('7')
   await page.evaluate(() => { IDBDatabase.prototype.transaction = () => { throw new DOMException('full', 'QuotaExceededError') } })
   await page.getByRole('button', { name: 'Save and next' }).click()
@@ -94,7 +96,7 @@ test('Install button appears when the browser allows it and goes once installed'
 test('an update waits for a tap and never reloads someone who is typing', async ({ page, context }) => {
   await openReady(page)
   const typing = await context.newPage()
-  await typing.goto('/#record/weight')
+  await typing.goto('/#record/child-1/weight')
   await typing.getByLabel('Pounds').fill('8')
 
   const original = readFileSync('dist/sw.js')
