@@ -43,3 +43,32 @@ test('storage that stops answering is explained, and works again once it recover
   await save.click()
   await expect(page.getByRole('heading', { name: 'Length' })).toBeVisible()
 })
+
+test('a hidden window leaves storage alone, then catches up when someone returns to it', async ({ page, context }) => {
+  // A phone can pause a hidden window mid-read, which locks storage for the window in use.
+  const hidden = await context.newPage()
+  await hidden.goto('/#record')
+  await expect(hidden.getByRole('link', { name: /Birth weight/ })).toBeVisible()
+  await hidden.evaluate(() => {
+    const w = window as unknown as { reads: number; told: boolean }
+    w.reads = 0
+    w.told = false
+    new BroadcastChannel('first-light').onmessage = () => { w.told = true }
+    const real = IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction = function (...args) { w.reads++; return real.apply(this, args) }
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+  })
+
+  await page.goto('/#record/child-1/weight')
+  await page.getByLabel('Pounds').fill('7')
+  await page.getByRole('button', { name: 'Save and next' }).click()
+  await expect(page.getByRole('heading', { name: 'Length' })).toBeVisible()
+  await hidden.waitForFunction(() => (window as unknown as { told: boolean }).told)
+  expect(await hidden.evaluate(() => (window as unknown as { reads: number }).reads)).toBe(0)
+
+  await hidden.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(hidden.getByRole('link', { name: /Birth weight/ })).toContainText('7 lb')
+})

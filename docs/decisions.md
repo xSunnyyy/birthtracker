@@ -33,3 +33,4 @@ Choices made on top of the original build brief.
 - On iPhone a backup goes through the share sheet, because installed apps there have no downloads list.
 - The summary includes notes but not photos. It lists what isn't recorded, so gaps are visible.
 - Phones can drop or stall on-device storage. A dropped connection is reopened and retried. After 4 seconds without an answer, the app says so and uses a new connection for the next try.
+- Hidden windows don't read storage until someone returns to them. On Android, tabs and the installed app share storage, and a paused window can lock it for the others.

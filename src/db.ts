@@ -85,7 +85,17 @@ async function dependably<T>(work: () => Promise<T>, giveUp?: () => void): Promi
 let state = { items: new Map<string, unknown>(), photoKeys: [] as string[] }
 const listeners = new Set<() => void>()
 const otherTabs = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('first-light')
-if (otherTabs) otherTabs.onmessage = () => void load().catch(() => {})
+// A phone can pause a hidden window mid-read, which locks storage for the window in use. So hidden windows wait.
+let stale = false
+const catchUp = () => {
+  if (!stale || document.visibilityState === 'hidden') return
+  stale = false
+  load().catch(() => { stale = true })
+}
+if (otherTabs) {
+  otherTabs.onmessage = () => { stale = true; catchUp() }
+  globalThis.document?.addEventListener('visibilitychange', catchUp)
+}
 
 export async function load() {
   let step = 'open'
